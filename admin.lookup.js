@@ -1,3 +1,4 @@
+import { seasonYear, entryPath, assertActiveSeason } from "./season-store.js";
 let SHOW_ALL_LOOKUP_RESULTS = true;
 let lookupAbort = false;
 
@@ -16,10 +17,9 @@ import {
 
 import {
   doc,
-  updateDoc,
-  getDoc,
-  writeBatch
+  getDoc
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { updateDoc, writeBatch } from "./admin-writes.js";
 
 /* =====================================================
    STATE
@@ -208,7 +208,8 @@ async function setPendingDeathFlag(personId, value) {
   if (value) flags.pendingDeath = true;
   else delete flags.pendingDeath;
 
-  await updateDoc(ref, { flags });
+  await assertActiveSeason();
+    await updateDoc(ref, { flags });
 }
 
 /* =====================================================
@@ -225,7 +226,8 @@ async function applySingle(result) {
   // BirthDate må kun skrives, hvis der mangler lokalt (det checker vi i scan-logikken)
   if (result.foundBirthDate) patch.birthDate = result.foundBirthDate;
 
-  await updateDoc(doc(db, "people", result.personId), patch);
+  await assertActiveSeason();
+    await updateDoc(doc(db, "people", result.personId), patch);
 
   invalidateAdminCache("people", "players");
   await refreshAdminViews({ force: true });
@@ -254,7 +256,8 @@ async function applyAll() {
     batch.update(doc(db, "people", r.personId), patch);
   });
 
-  await batch.commit();
+  await assertActiveSeason();
+await batch.commit();
 
   invalidateAdminCache("people", "players");
   await refreshAdminViews({ force: true });
@@ -357,6 +360,7 @@ btnStartStop?.addEventListener("click", async () => {
 
 // ---------- CORE SCAN ----------
 async function runLookupScan() {
+  await assertActiveSeason();
   const peopleSnap  = await getPeopleSnap(true);
   const playersSnap = await getPlayersSnap(true);
 
@@ -364,7 +368,7 @@ async function runLookupScan() {
 
   const usedPersonIds = new Set();
   playersSnap.forEach(ps => {
-    const picks = ps.data().entries?.["2026"]?.picks || [];
+    const picks = ps.data().entries?.[seasonYear]?.picks || [];
     picks.forEach(p => {
       if (p.status === "approved" && p.personId) {
         usedPersonIds.add(p.personId);

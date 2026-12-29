@@ -1,3 +1,5 @@
+import { isParticipant, escapeHTML } from "./season-domain.js";
+import { seasonYear, initializeSeason } from "./season-store.js";
 console.log("Leaderboard loaded (Firestore)");
 
 import { db } from "./firebase.js";
@@ -22,13 +24,10 @@ async function renderLeaderboard() {
 
   // Kun aktive spillere
   const playersSnap = await getDocs(
-    query(collection(db, "players"), where("active", "==", true))
+    collection(db, "players")
   );
 
-  // Kun godkendte deaths
-  const deathsSnap = await getDocs(
-    query(collection(db, "deaths"), where("approved", "==", true))
-  );
+
 
 /* ---------- Saml data (fælles score-engine) ---------- */
 
@@ -36,7 +35,7 @@ const results = [];
 
 playersSnap.forEach(pDoc => {
   const p = pDoc.data();
-if (p.entries?.["2026"]?.active === false) return;
+if (!isParticipant(p, seasonYear)) return;
 
   const {
     hitPoints,
@@ -54,7 +53,7 @@ if (p.entries?.["2026"]?.active === false) return;
     penalty,
     totalScore,
     approvedCount,
-    firstBlood: p.firstBlood === true
+    firstBlood: p.entries?.[seasonYear]?.firstBlood === true
   });
 });
 
@@ -89,7 +88,7 @@ results.forEach((r, index) => {
 
 tr.innerHTML = `
   <td>${index + 1}</td>
-<td>${r.name}</td>
+<td>${escapeHTML(r.name)}</td>
   <td title="${
     r.penalty !== 0
       ? `Hit points: ${r.hitPoints}, penalty: ${r.penalty}`
@@ -117,4 +116,4 @@ if (!results.length) {
    INIT
 ===================================================== */
 
-document.addEventListener("DOMContentLoaded", renderLeaderboard);
+document.addEventListener("DOMContentLoaded", async()=>{try {await initializeSeason(); await renderLeaderboard();} catch(e){document.querySelector("#leaderboard tbody").textContent="Unable to load current season: "+e.message;}});

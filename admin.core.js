@@ -1,3 +1,7 @@
+import { totalsFor, isParticipant, LEGACY_YEAR } from "./season-domain.js";
+import {legacy2026Totals} from "./legacy-score.js";
+import { setupSeasonAdmin } from "./admin.season.js";
+import { seasonYear, entryPath, initializeSeason, assertEditableSeason, assertActiveSeason, isDraft, editingPlayers, newPersonCollection, privatePeople } from "./season-store.js";
 console.log("admin.core.js loaded");
 
 let adminInitialized = false;
@@ -27,14 +31,12 @@ import {
   getDoc,
   collection,
   getDocs,
-  addDoc,
-  updateDoc,
-  setDoc,
-  deleteDoc,
+  getDocsFromServer,
   query,
   where,
   Timestamp
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { addDoc, updateDoc, setDoc, deleteDoc } from "./admin-writes.js";
 
 /* =====================================================
    ADMIN ANALYTICS
@@ -128,60 +130,20 @@ export function calculateHitPoints(birthISO, deathISO) {
  * Dette er den ENESTE funktion views må bruge
  */
 
-export function calculatePlayerTotals(player) {
-  const picks = player.entries?.["2026"]?.picks || [];
-  const scoreHistory = player.scoreHistory || [];
-
-  let hitPoints = 0;
-  let hits = 0;
-
-  picks.forEach(pick => {
-    if (pick.status !== "approved") return;
-    if (!pick.birthDate) return;
-    if (!pick.deathDate) return;
-
-    const points = calculateHitPoints(
-      pick.birthDate,
-      pick.deathDate
-    );
-
-    if (points > 0) {
-      hitPoints += points;
-      hits++;
-    }
-  });
-
-  // 🔑 penalty = SUM af alle delta (negative tal)
-  const penalty = scoreHistory.reduce(
-    (sum, h) => sum + (h.delta || 0),
-    0
-  );
-
-  const approvedCount = picks.filter(
-    p => p.status === "approved"
-  ).length;
-
-  const totalScore = hitPoints + penalty;
-
-  return {
-    hitPoints,
-    hits,
-    penalty,        // fx -3
-    totalScore,     // fx 45
-    approvedCount
-  };
+export function calculatePlayerTotals(player, year = seasonYear) {
+  return year===LEGACY_YEAR?legacy2026Totals(player):totalsFor(player, year);
 }
 
 /**
  * Fælles score-table builder (READ-ONLY)
  * Bruges af stats, leaderboard og badges
  */
-export function buildScoreTable(players, year = "2026") {
+export function buildScoreTable(players, year = seasonYear) {
   const result = [];
 
   players.forEach(player => {
     const entry = player.entries?.[year];
-    if (!entry || entry.active === false) return;
+    if (year===LEGACY_YEAR?(!entry||entry.active===false):!isParticipant(player, year)) return;
 
     const {
       hitPoints,
@@ -189,7 +151,7 @@ export function buildScoreTable(players, year = "2026") {
       penalty,
       totalScore,
       approvedCount
-    } = calculatePlayerTotals(player);
+    } = calculatePlayerTotals(player, year);
 
     result.push({
       id: player.id,
@@ -234,7 +196,7 @@ export function invalidateAdminCache(...names) {
 
 export async function getPlayersSnap(force = false) {
   // 🔴 TEMP: cache disabled
-  return await getDocs(collection(db, "players"));
+  return await getDocsFromServer(editingPlayers());
 }
 
 export async function getPeopleSnap(force = false) {
@@ -392,34 +354,29 @@ export function parsePickLine(line) {
 ===================================================== */
 
 export async function getOrCreatePerson(rawName, birthDate) {
-  const name = rawName.trim();
-  const normalized = normalizeName(name);
-  const iso = birthDate || "";
-
-  if (iso) {
-    const qExact = query(
-      collection(db, "people"),
-      where("nameNormalized", "==", normalized),
-      where("birthDate", "==", iso)
-    );
-    const exact = await getDocs(qExact);
-    if (!exact.empty) return exact.docs[0].id;
+  const name=rawName.trim();
+  const normalized=normalizeName(name);
+  const iso=birthDate||"";
+  await assertEditableSeason();
+  const publicSnap=await getDocsFromServer(query(collection(db,"people"),where("nameNormalized","==",normalized)));
+  const privateSnap=isDraft()?await getDocsFromServer(query(privatePeople(seasonYear),where("nameNormalized","==",normalized))):null;
+  const matches=[...publicSnap.docs,...(privateSnap?.docs||[])];
+  const exact=iso?matches.filter(p=>p.data().birthDate===iso):matches;
+  if(exact.length>1){
+    const publicExact=exact.filter(p=>publicSnap.docs.some(q=>q.id===p.id));
+    if(publicExact.length===1&&exact.every(p=>p.data().birthDate===publicExact[0].data().birthDate))return publicExact[0].id;
+    throw new Error("Ambiguous celebrity: "+name);
   }
-
-  const qName = query(
-    collection(db, "people"),
-    where("nameNormalized", "==", normalized)
-  );
-  const nameSnap = await getDocs(qName);
-  if (!nameSnap.empty) return nameSnap.docs[0].id;
-
-  const ref = await addDoc(collection(db, "people"), {
-    name,
-    nameNormalized: normalized,
-    birthDate: iso,
-    createdAt: new Date().toISOString()
-  });
-
+  if(exact.length===1)return exact[0].id;
+  if(matches.length>1)throw new Error("Ambiguous celebrity: "+name);
+  if(matches.length===1){
+    const existing=matches[0];
+    if(iso && existing.data().birthDate && iso!==existing.data().birthDate)throw new Error("Birth date conflict for "+name);
+    return existing.id;
+  }
+  if(!iso)throw new Error("A birth date is required for a new celebrity: "+name);
+  await assertEditableSeason();
+  const ref=await addDoc(newPersonCollection(),{name,nameNormalized:normalized,birthDate:iso,createdAt:new Date().toISOString()});
   return ref.id;
 }
 
@@ -428,6 +385,7 @@ export async function getOrCreatePerson(rawName, birthDate) {
 ===================================================== */
 
 export async function autoLinkApprovedPicks() {
+  await assertActiveSeason();
   const peopleSnap  = await getDocs(collection(db, "people"));
   const playersSnap = await getDocs(collection(db, "players"));
 
@@ -444,7 +402,7 @@ export async function autoLinkApprovedPicks() {
   for (const ps of playersSnap.docs) {
     const ref = doc(db, "players", ps.id);
     const data = ps.data();
-    const picks = data.entries?.["2026"]?.picks || [];
+    const picks = data.entries?.[seasonYear]?.picks || [];
 
     let changed = false;
 
@@ -462,7 +420,8 @@ export async function autoLinkApprovedPicks() {
     });
 
     if (changed) {
-      await updateDoc(ref, { "entries.2026.picks": picks });
+      await assertEditableSeason();
+      await updateDoc(ref, { [entryPath("picks")]: picks });
     }
   }
 }
@@ -478,6 +437,7 @@ export function setupTabs() {
   const contents = document.querySelectorAll(".tab-content");
 
 async function activateTab(tabId) {
+  if (isDraft() && tabId !== "players") tabId="players";
   // 🔒 Luk ALLE åbne modals før tab-skift
   document.querySelectorAll(".modal:not(.hidden)").forEach(modal => {
     modal.classList.add("hidden");
@@ -538,12 +498,13 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   loginBtn?.addEventListener("click", handleLogin);
-  logoutBtn?.addEventListener("click", () => signOut(auth));
+  logoutBtn?.addEventListener("click", async () => { await signOut(auth); location.reload(); });
 
 onAuthStateChanged(auth, async user => {
   if (!isAdminPage) return;
 
   if (!user) {
+    adminInitialized=false;
     loginSection.style.display = "block";
     adminSection.style.display = "none";
     return;
@@ -563,7 +524,18 @@ onAuthStateChanged(auth, async user => {
 if (adminInitialized) return;
 adminInitialized = true;
 
-await autoLinkApprovedPicks();
+try {
+  await initializeSeason({admin:true});
+  if(isDraft() && seasonYear==="2027"){location.replace("next-season/draft-intake.html");return;}
+  setupSeasonAdmin();
+  // No implicit data repairs on login.
+} catch (error) {
+  adminInitialized = false;
+  adminSection.style.display = "none";
+  loginSection.style.display = "block";
+  errorEl.textContent = "Admin blocked: " + error.message;
+  return;
+}
 
 // Tabs loader selv den relevante data.
 // (Nu med cache + uden dobbelt-reads)

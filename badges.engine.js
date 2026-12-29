@@ -119,7 +119,7 @@ function sortISOAsc(a, b) {
   return String(a).localeCompare(String(b));
 }
 
-function calculateAge(birthDate, refDate = "2026-01-01") {
+function calculateAge(birthDate, refDate) {
   if (!birthDate) return null;
 
   const bd = new Date(birthDate);
@@ -173,7 +173,7 @@ export const BADGES = [
   order: 0,
   type: "single",
 
-evaluate({ deaths, players }) {
+evaluate({ deaths, players, year }) {
   // deaths = { playerId: [deathDate, ...] }
 
   let earliestDate = null;
@@ -231,10 +231,10 @@ return {
   order: 6,
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     // Check if ANY confirmed death exists in the season
     const anyHits = players.some(p =>
-      (p.entries?.["2026"]?.picks || []).some(x => x.deathDate)
+      (p.entries?.[year]?.picks || []).some(x => x.deathDate)
     );
 
     // Before first hit: badge exists, but is locked
@@ -253,7 +253,7 @@ return {
     const winners = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const picks = (entry.picks || []).filter(p => p.status === "approved");
@@ -286,11 +286,11 @@ return {
   description: "Performed a July Sweep reset",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       if (entry.julySweepUsed === true) {
@@ -316,11 +316,11 @@ return {
   description: "Suffered a death on your oldest pick",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const picks = (entry.picks || []).filter(
@@ -361,14 +361,14 @@ return {
   description: "Killed a celebrity no one else had picked",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
 
     // byg frekvens-map for deaths
     const deathFreq = {};
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       (entry.picks || []).forEach(pick => {
@@ -384,7 +384,7 @@ return {
 
     // find clean kills
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const hasCleanKill = (entry.picks || []).some(pick => {
@@ -419,11 +419,11 @@ return {
   description: "Lost a celebrity under the age of 60",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const hasTooSoon = (entry.picks || []).some(pick => {
@@ -461,12 +461,12 @@ return {
   description: "Scored the last death of the year",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     let lastDate = null;
     const lastPlayers = new Set();
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       (entry.picks || []).forEach(pick => {
@@ -507,12 +507,12 @@ return {
   description: "A death occurred within 7 days of season start",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
-    const seasonStart = new Date("2026-01-01");
+    const seasonStart = new Date(year+"-01-01");
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const hit = (entry.picks || []).some(pick => {
@@ -546,11 +546,11 @@ return {
   description: "A death occurred on Friday the 13th",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const hasFriday13 = (entry.picks || []).some(pick => {
@@ -585,11 +585,11 @@ return {
   description: "A death occurred between December 24 and 26",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const hit = (entry.picks || []).some(pick => {
@@ -625,14 +625,14 @@ return {
   description: "A single death affected at least half of all players",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
     const totalPlayers = players.length;
 
     const deathFreq = {};
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       (entry.picks || []).forEach(pick => {
@@ -662,7 +662,7 @@ return {
     }
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const hit = (entry.picks || []).some(pick => {
@@ -695,11 +695,11 @@ return {
   description: "A young celebrity died (under 60)",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const hit = (entry.picks || []).some(pick => {
@@ -735,18 +735,18 @@ return {
   description: "Picked a celebrity aged 90 or older",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const hit = (entry.picks || []).some(pick => {
         if (pick.status !== "approved") return false;
         if (!pick.birthDate) return false;
 
-        const today = new Date("2026-01-01"); // reference start
+        const today = new Date(year+"-01-01"); // reference start
         const age =
           (today - new Date(pick.birthDate)) /
           (1000 * 60 * 60 * 24 * 365.25);
@@ -776,11 +776,11 @@ return {
   description: "Two deaths within 7 days",
   type: "single",
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const winners = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const dates = (entry.picks || [])
@@ -831,7 +831,7 @@ return {
 
     overlayText: (value) => `At least ${value} minus points`,
 
-    evaluate({ players }) {
+    evaluate({ players, year }) {
       const tiers = buildEmptyTiers();
       let globalUnlocked = false;
 
@@ -896,12 +896,12 @@ return {
     { id: "prestige", label: "Prestige", threshold: 55 }
   ],
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const progress = {};
-    const ref = new Date("2026-01-01");
+    const ref = new Date(year+"-01-01");
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry || entry.active === false) return;
 
       const ages = (entry.picks || [])
@@ -940,12 +940,12 @@ return {
 
   overlayText: (value) => `Average pick age ${value} or higher`,
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const results = [];
     const now = new Date();
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry) return;
 
       const ages = (entry.picks || [])
@@ -986,7 +986,7 @@ return {
 
   overlayText: (value) => `At least ${value} confirmed kills`,
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const tiers = buildEmptyTiers();
     const thresholds = {
       bronze: 1,
@@ -996,7 +996,7 @@ return {
     };
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry) return;
 
       const hits = (entry.picks || []).filter(
@@ -1042,11 +1042,11 @@ return {
 
   overlayText: (value) => `Multiple deaths within ${value} days`,
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const tiers = buildEmptyTiers();
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry) return;
 
       const dates = (entry.picks || [])
@@ -1115,11 +1115,11 @@ return {
   metricUnit: "total points",
   tiers: [50, 100, 150, 200],
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const results = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry) return;
 
       const totalScore = (entry.picks || [])
@@ -1154,7 +1154,7 @@ return {
 
   overlayText: (value) => `At least ${value} picks under 50`,
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const tiers = buildEmptyTiers();
 
     const thresholds = {
@@ -1172,11 +1172,11 @@ return {
     };
 
     players.forEach(p => {
-      const entry = p.entries?.["2026"];
+      const entry = p.entries?.[year];
       const picks = (entry?.picks || []).filter(x => x?.status === "approved");
 
       const ages = picks
-        .map(x => calculateAge(x.birthDate))
+        .map(x => calculateAge(x.birthDate, year+"-01-01"))
         .filter(a => a != null);
 
       const total = ages.length;
@@ -1239,7 +1239,7 @@ return {
 
   overlayText: (value) => `At least ${value}% safe picks`,
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const tiers = buildEmptyTiers();
 
     const pctThresholds = {
@@ -1257,11 +1257,11 @@ return {
     };
 
     players.forEach(p => {
-      const entry = p.entries?.["2026"];
+      const entry = p.entries?.[year];
       const picks = (entry?.picks || []).filter(x => x?.status === "approved");
 
       const ages = picks
-        .map(x => calculateAge(x.birthDate))
+        .map(x => calculateAge(x.birthDate, year+"-01-01"))
         .filter(a => a != null);
 
       const total = ages.length;
@@ -1323,7 +1323,7 @@ return {
 
   overlayText: (value) => `Shared at least ${value} picks`,
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const tiers = buildEmptyTiers();
 
     const thresholds = {
@@ -1336,7 +1336,7 @@ return {
     // Build sets per player
     const sets = {};
     players.forEach(p => {
-      const entry = p.entries?.["2026"];
+      const entry = p.entries?.[year];
       const picks = (entry?.picks || []).filter(x => x?.status === "approved");
       const s = new Set();
 
@@ -1428,11 +1428,11 @@ return {
   overlayText: (value) => `At least ${value}% unique picks`,
   tiers: [25, 50, 75, 100],
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const tiers = buildEmptyTiers();
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry) return;
 
       const picks = (entry.picks || []).filter(p => p.status === "approved");
@@ -1495,7 +1495,7 @@ return {
 
   overlayText: (value) => `At least ${value} early-season deaths`,
 
-  evaluate({ players, deaths }) {
+  evaluate({ players, deaths, year }) {
     const tiers = buildEmptyTiers();
 
     const thresholds = {
@@ -1573,11 +1573,11 @@ return {
   overlayText: (value) => `At least ${value} late-season deaths`,
   tiers: [1, 2, 3, 5],
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const results = [];
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry) return;
 
       const q4Hits = (entry.picks || []).filter(p => {
@@ -1614,7 +1614,7 @@ return {
 
   overlayText: (value) => `At least ${value}% picks aged 80+`,
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const tiers = buildEmptyTiers();
 
     const pctThresholds = {
@@ -1632,11 +1632,11 @@ return {
     };
 
     players.forEach(p => {
-      const entry = p.entries?.["2026"];
+      const entry = p.entries?.[year];
       const picks = (entry?.picks || []).filter(x => x?.status === "approved");
 
       const ages = picks
-        .map(x => calculateAge(x.birthDate))
+        .map(x => calculateAge(x.birthDate, year+"-01-01"))
         .filter(a => a != null);
 
       const total = ages.length;
@@ -1698,12 +1698,12 @@ return {
   overlayText: (value) => `Picked ${value} celebrities aged 90+`,
   tiers: [1, 2, 3, 5],
 
-  evaluate({ players }) {
+  evaluate({ players, year }) {
     const results = [];
     const now = new Date();
 
     players.forEach(player => {
-      const entry = player.entries?.["2026"];
+      const entry = player.entries?.[year];
       if (!entry) return;
 
       const count = (entry.picks || []).filter(p => {
@@ -1735,7 +1735,9 @@ return {
 ===================================================== */
 
 export function evaluateBadges(context) {
+  if (!/^20\d{2}$/.test(context.year)) throw new Error("Explicit badge season required");
   return BADGES
+    .filter(def => context.year === "2026" || def.id !== "july_sweep")
     .sort((a, b) => a.order - b.order)
     .map(def => {
       const result = def.evaluate(context) || {};

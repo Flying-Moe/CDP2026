@@ -1,3 +1,6 @@
+import {remainingSlots,requiresReplacementReview,mayRemovePick} from "./active-list-policy.js";
+import { emptyEntry, isParticipant, scoreHistoryFor, PICK_LIMIT, validISO, escapeHTML } from "./season-domain.js";
+import { seasonYear, entryPath, assertEditableSeason, isDraft, editingPlayers, editingPlayerRef, editingPersonSnapshot } from "./season-store.js";
 console.log("admin.players.js loaded");
 
 /* =====================================================
@@ -20,14 +23,11 @@ import {
 
 import {
   doc,
-  getDoc,
+  getDocFromServer,
   collection,
-  getDocs,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  setDoc
+  getDocsFromServer
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { addDoc, updateDoc, deleteDoc, setDoc } from "./admin-writes.js";
 
 /* =====================================================
    PLAYER OVERVIEW
@@ -86,8 +86,7 @@ snap.forEach(docu => {
     approvedCount
   } = calculatePlayerTotals(p);
 
-  const listActive =
-    p.entries?.["2026"]?.active !== false;
+  const listActive = isParticipant(p, seasonYear);
 
   const scoreDisplay = listActive
     ? (penalty !== 0
@@ -104,7 +103,7 @@ snap.forEach(docu => {
     listActive
   };
 
-  if (p.active !== false) {
+  if (p.entries?.[seasonYear] && (seasonYear === "2026" ? p.active !== false : listActive)) {
     activePlayers.push(rowData);
   } else {
     inactivePlayers.push(rowData);
@@ -121,7 +120,7 @@ activePlayers.forEach(({ docu, p, approvedCount, scoreDisplay, listActive }) => 
   activeBody.innerHTML += `
     <tr>
       <td>
-        ${p.name}
+        ${escapeHTML(p.name)}
         ${listActive ? "" : `<span title="List deactivated"> ❄️</span>`}
       </td>
 
@@ -132,11 +131,11 @@ activePlayers.forEach(({ docu, p, approvedCount, scoreDisplay, listActive }) => 
       <td>${scoreDisplay}</td>
 
       <td>
-        <button class="validate-btn" data-id="${docu.id}">Validate</button>
-        <button class="minus-btn" data-id="${docu.id}" ${listActive ? "" : "disabled"}>−1</button>
-        <button class="undo-minus-btn" data-id="${docu.id}" ${listActive ? "" : "disabled"}>Undo</button>
-        <button class="edit-player-btn" data-id="${docu.id}">Edit</button>
-        <button class="delete-player-btn" data-id="${docu.id}">Deactivate</button>
+        <button class="validate-btn" data-id="${escapeHTML(docu.id)}">Validate</button>
+        <button class="minus-btn" data-id="${escapeHTML(docu.id)}" ${listActive ? "" : "disabled"}>−1</button>
+        <button class="undo-minus-btn" data-id="${escapeHTML(docu.id)}" ${listActive ? "" : "disabled"}>Undo</button>
+        <button class="edit-player-btn" data-id="${escapeHTML(docu.id)}">Edit</button>
+        <button class="delete-player-btn" data-id="${escapeHTML(docu.id)}">Deactivate</button>
       </td>
     </tr>
   `;
@@ -148,10 +147,10 @@ inactivePlayers.forEach(({ docu, p }) => {
 
   inactiveBody.innerHTML += `
     <tr style="opacity:.6">
-      <td>${p.name}</td>
+      <td>${escapeHTML(p.name)}</td>
       <td>
-        <button class="restore-player-btn" data-id="${docu.id}">Restore</button>
-        <button class="perma-delete-player-btn" data-id="${docu.id}">Delete permanently</button>
+        <button class="restore-player-btn" data-id="${escapeHTML(docu.id)}">Restore</button>
+
       </td>
     </tr>
   `;
@@ -211,9 +210,10 @@ function bindPlayerActions() {
 
       const playerId = btn.dataset.id;
 
-      await updateDoc(doc(db, "players", playerId), {
-        active: false,
-        "entries.2026.active": false
+      await assertEditableSeason();
+    await updateDoc(editingPlayerRef(playerId), {
+        ...(seasonYear === "2026" ? {active:false} : {}),
+        [entryPath("active")]: false
       });
 
       await loadPlayers({ force: true });
@@ -227,9 +227,13 @@ function bindPlayerActions() {
     btn.onclick = async () => {
       const playerId = btn.dataset.id;
 
-      await updateDoc(doc(db, "players", playerId), {
-        active: true,
-        "entries.2026.active": true
+      await assertEditableSeason();
+      const ref=editingPlayerRef(playerId);
+      const snap=await getDocFromServer(ref);
+      if(!snap.exists()) return;
+      await updateDoc(ref, {
+        ...(seasonYear === "2026" ? {active:true} : {}),
+        ...(snap.data().entries?.[seasonYear] ? {[entryPath("active")]:true} : {["entries."+seasonYear]:emptyEntry()})
       });
 
       await loadPlayers({ force: true });
@@ -242,70 +246,19 @@ function bindPlayerActions() {
   document.querySelectorAll(".perma-delete-player-btn").forEach(btn => {
     btn.onclick = async () => {
       const playerId = btn.dataset.id;
-      const ref = doc(db, "players", playerId);
-      const snap = await getDoc(ref);
+      const ref = editingPlayerRef(playerId);
+      const snap = await getDocFromServer(ref);
       const name = snap.exists() ? snap.data().name : "this player";
 
       if (!confirm(`PERMANENTLY delete "${name}"?`)) return;
 
-      await deleteDoc(ref);
+      alert("Permanent deletion is disabled to preserve prior seasons. Deactivate the current season instead.");
+      return;
       await loadPlayers({ force: true });
     };
   });
 
 }
-
-document.querySelectorAll(".restore-player-btn").forEach(b =>
-  b.onclick = async () => {
-    const playerId = b.dataset.id;
-    const row = b.closest("tr");
-
-    // 1️⃣ OPTIMISTIC UI — fjern straks fra inactive-listen
-    if (row) row.remove();
-
-    // 2️⃣ FIRESTORE WRITE
-document.querySelectorAll(".restore-player-btn").forEach(b =>
-  b.onclick = async () => {
-    const playerId = b.dataset.id;
-
-    await updateDoc(doc(db, "players", playerId), {
-      active: true,
-      "entries.2026.active": true
-    });
-
-    // 🔄 Flyt spilleren tilbage korrekt
-    await loadPlayers({ force: true });
-  }
-);
-
-
-    // 3️⃣ SILENT RELOAD
-    loadPlayers();
-  }
-);
-
-document.querySelectorAll(".perma-delete-player-btn").forEach(b =>
-  b.onclick = async () => {
-    const playerId = b.dataset.id;
-    const row = b.closest("tr");
-
-    const ref = doc(db, "players", playerId);
-    const snap = await getDoc(ref);
-    const name = snap.exists() ? snap.data().name : "this player";
-
-    if (!confirm(`PERMANENTLY delete "${name}"?`)) return;
-
-    // 1️⃣ OPTIMISTIC UI — fjern rækken straks
-    if (row) row.remove();
-
-    // 2️⃣ FIRESTORE DELETE
-    await deleteDoc(ref);
-
-    // 3️⃣ SILENT RELOAD (sikkerhed)
-    await loadPlayers({ force: true });
-
-  }
-);
 
   /* ---------- Edit player ---------- */
 
@@ -314,6 +267,7 @@ let currentEditPlayerId = null;
 document.addEventListener("click", e => {
   const btn = e.target.closest(".edit-player-btn");
   if (!btn) return;
+  if (isDraft()) { alert("Player identity changes are disabled in draft. Edit from the active season."); return; }
 
   const playerId = btn.dataset.id;
   const row = btn.closest("tr");
@@ -357,15 +311,16 @@ document.getElementById("save-edit-player-btn")
     const newName = (input.value || "").replace(/\s+/g, " ").trim();
     if (!newName) return;
 
-    const ref = doc(db, "players", currentEditPlayerId);
+    const ref = editingPlayerRef(currentEditPlayerId);
 
-await updateDoc(ref, {
+await assertEditableSeason();
+    await updateDoc(ref, {
   name: newName
 });
 
 // 🔄 Optimistic UI – opdatér navn direkte i tabellen
 const row = document
-  .querySelector(`.edit-player-btn[data-id="${ref.id}"]`)
+  .querySelector(`.edit-player-btn[data-id="${CSS.escape(ref.id)}"]`)
   ?.closest("tr");
 
 if (row) {
@@ -388,15 +343,26 @@ document.getElementById("add-player-btn")?.addEventListener("click", async () =>
   const input = document.getElementById("new-player-name");
   const name = input.value.trim();
   if (!name) return;
+  const existing = (await getPlayersSnap(true)).docs.find(p=>normalizeName(p.data().name||"")===normalizeName(name));
+  if(existing){alert("Player already exists. Restore the player in this season instead.");return;}
 
-  await addDoc(collection(db, "players"), {
+  await assertEditableSeason();
+  if(isDraft()) {
+    const publicPlayers=(await getDocsFromServer(collection(db,"players"))).docs.filter(p=>normalizeName(p.data().name||"")===normalizeName(name));
+    if(publicPlayers.length>1){alert("Ambiguous existing player identity");return;}
+    if(publicPlayers.length===1){
+      await setDoc(editingPlayerRef(publicPlayers[0].id),{name:publicPlayers[0].data().name,entries:{[seasonYear]:emptyEntry()}});
+      input.value="";await loadPlayers();return;
+    }
+  }
+    await addDoc(editingPlayers(), {
     name,
     active: true,
     locked: false,
     score: 0,
     scoreHistory: [],
     firstBlood: false,
-    entries: { "2026": { picks: [] } },
+    entries: { [seasonYear]: emptyEntry() },
     createdAt: new Date().toISOString()
   });
 
@@ -417,11 +383,11 @@ let playersSortDir = "asc"; // asc | desc
 export async function openValidateModal(playerId) {
   currentValidatePlayerId = playerId;
 
-  const snap = await getDoc(doc(db, "players", playerId));
+  const snap = await getDocFromServer(editingPlayerRef(playerId));
   if (!snap.exists()) return;
 
   const listActive =
-  snap.data().entries?.["2026"]?.active !== false;
+  snap.data().entries?.[seasonYear]?.active !== false;
 
 currentValidateListActive = listActive;
 
@@ -430,12 +396,16 @@ if (title) {
   const playerName = snap.data()?.name || "";
 
   title.textContent = listActive
-    ? `Validate picks${playerName ? " – " + playerName : ""}`
-    : `Validate picks${playerName ? " – " + playerName : ""} ❄️ (list deactivated)`;
+    ? `Validate picks (${seasonYear})${playerName ? " – " + playerName : ""}`
+    : `Validate picks (${seasonYear})${playerName ? " – " + playerName : ""} ❄️ (list deactivated)`;
 }
 
 const picks =
-  snap.data().entries?.["2026"]?.picks || [];
+  snap.data().entries?.[seasonYear]?.picks || [];
+  const july=document.getElementById("july-sweep-btn");
+  if(july){july.hidden=seasonYear!=="2026";july.disabled=true;}
+  const clear=document.getElementById("delete-all-picks-btn");
+  if(clear)clear.hidden=seasonYear!=="2026"&&!isDraft();
 
   const tbody = document.querySelector("#validate-picks-table tbody");
   const textarea = document.getElementById("import-picks");
@@ -463,11 +433,11 @@ const picks =
 <td>
   ${
     pick.status === "approved"
-      ? `<span class="cell-text">${pick.normalizedName || pick.raw || ""}</span>`
+      ? `<span class="cell-text">${escapeHTML(pick.normalizedName || pick.raw || "")}</span>`
       : `<input
            class="name-input"
-           data-id="${pick.id}"
-           value="${pick.normalizedName || pick.raw || ""}"
+           data-id="${escapeHTML(pick.id)}"
+           value="${escapeHTML(pick.normalizedName || pick.raw || "")}"
          >`
   }
   ${pick.deathDate ? `<span class="death-mark" title="Deceased">✞</span>` : ""}
@@ -476,30 +446,30 @@ const picks =
 <td>
   ${
     pick.status === "approved"
-      ? `<span class="cell-text">${pick.birthDate ? formatDateForDisplay(pick.birthDate) : ""}</span>`
+      ? `<span class="cell-text">${escapeHTML(pick.birthDate ? formatDateForDisplay(pick.birthDate) : "")}</span>`
       : `<input
            class="date-input"
-           data-id="${pick.id}"
-           value="${pick.birthDate ? formatDateForDisplay(pick.birthDate) : ""}"
+           data-id="${escapeHTML(pick.id)}"
+           value="${escapeHTML(pick.birthDate ? formatDateForDisplay(pick.birthDate) : "")}"
          >`
   }
 </td>
 
         <td>
-          ${pick.deathDate ? formatDateForDisplay(pick.deathDate) : "—"}
+          ${escapeHTML(pick.deathDate ? formatDateForDisplay(pick.deathDate) : "—")}
         </td>
 
         <td>
-          ${pick.status}${isDuplicate ? " (duplicate)" : ""}
+          ${escapeHTML(pick.status)}${isDuplicate ? " (duplicate)" : ""}
         </td>
 
         <td>
           ${
             pick.status !== "approved"
-              ? `<button data-id="${pick.id}" data-action="approve">Approve</button>`
+              ? `<button data-id="${escapeHTML(pick.id)}" data-action="approve">Approve</button>`
               : ""
           }
-          <button data-id="${pick.id}" data-action="delete">Delete</button>
+          ${mayRemovePick(pick,seasonYear,{draft:isDraft()})?`<button data-id="${escapeHTML(pick.id)}" data-action="delete">Delete</button>`:"Retained in history"}
         </td>
       </tr>
     `;
@@ -544,11 +514,12 @@ const deleteBtn = document.getElementById("delete-all-picks-btn");
 const julyBtn = document.getElementById("july-sweep-btn");
 
 if (julyBtn) {
+  julyBtn.hidden = seasonYear !== "2026";
 
   const now = new Date();
-  const july1 = new Date("2026-07-01");
+  const july1 = new Date(seasonYear + "-07-01");
 
-  julyBtn.disabled = now < july1;
+  julyBtn.disabled = true; // July Sweep has no implementation; never imply it is active
 
   julyBtn.onclick = () => {
     if (now < july1) {
@@ -569,6 +540,7 @@ document
   ?.addEventListener("click", async () => {
 
     if (!currentValidatePlayerId) return;
+    if(seasonYear!=="2026"&&!isDraft()){alert("Historical picks must be retained. Use deactivation or individual reviewed corrections.");return;}
 
     if (currentValidateListActive) {
       alert(
@@ -583,14 +555,15 @@ document
       )
     ) return;
 
-    const ref = doc(db, "players", currentValidatePlayerId);
+    const ref = editingPlayerRef(currentValidatePlayerId);
 
+    await assertEditableSeason();
     await updateDoc(ref, {
-      "entries.2026.picks": []
+      [entryPath("picks")]: []
     });
 
     await loadPlayers();
-    closeValidateModal();
+    document.getElementById("validate-picks-modal").classList.add("hidden");
   });
 
 const modalActions = document.querySelector(
@@ -608,7 +581,7 @@ if (modalActions && !document.getElementById("deactivate-list-btn")) {
   btn.addEventListener("click", async () => {
     if (!currentValidatePlayerId) return;
 
-    const ref = doc(db, "players", currentValidatePlayerId);
+    const ref = editingPlayerRef(currentValidatePlayerId);
 
     if (currentValidateListActive) {
       if (
@@ -617,12 +590,14 @@ if (modalActions && !document.getElementById("deactivate-list-btn")) {
         )
       ) return;
 
-      await updateDoc(ref, {
-        "entries.2026.active": false
+      await assertEditableSeason();
+    await updateDoc(ref, {
+        [entryPath("active")]: false
       });
     } else {
-      await updateDoc(ref, {
-        "entries.2026.active": true
+      await assertEditableSeason();
+    await updateDoc(ref, {
+        [entryPath("active")]: true
       });
     }
 
@@ -642,15 +617,18 @@ document.getElementById("import-picks-btn")?.addEventListener("click", async () 
   const rawText = textarea.value.trim();
   if (!rawText) return;
 
-  const ref = doc(db, "players", currentValidatePlayerId);
-  const snap = await getDoc(ref);
+  const ref = editingPlayerRef(currentValidatePlayerId);
+  const snap = await getDocFromServer(ref);
   if (!snap.exists()) return;
 
-  const existing = snap.data().entries["2026"].picks || [];
+  const existing = snap.data().entries?.[seasonYear]?.picks || [];
   const newPicks = splitLines(rawText).map(parsePickLine);
+  if(newPicks.length>remainingSlots(existing,seasonYear,{draft:isDraft()})){alert("Not enough available slots. Keep confirmed deaths as historical picks.");return;}
+  if(requiresReplacementReview(existing,newPicks.length,seasonYear,{draft:isDraft()})&&!confirm("Confirm these replacements were submitted within the seven-day game rule. The original deceased picks will stay in history."))return;
 
-  await updateDoc(ref, {
-    "entries.2026.picks": [...existing, ...newPicks]
+  await assertEditableSeason();
+    await updateDoc(ref, {
+    [entryPath("picks")]: [...existing, ...newPicks]
   });
 
   textarea.value = "";
@@ -663,38 +641,51 @@ document.getElementById("import-picks-btn")?.addEventListener("click", async () 
 ===================================================== */
 
 async function handlePickAction(pickId, action) {
-  const ref = doc(db, "players", currentValidatePlayerId);
-  const snap = await getDoc(ref);
+  const ref = editingPlayerRef(currentValidatePlayerId);
+  const snap = await getDocFromServer(ref);
   if (!snap.exists()) return;
 
-  const picks = snap.data().entries["2026"].picks || [];
+  const picks = snap.data().entries?.[seasonYear]?.picks || [];
   const index = picks.findIndex(p => p.id === pickId);
   if (index === -1) return;
 
   const pick = picks[index];
 
   if (action === "delete") {
+    if(!mayRemovePick(pick,seasonYear,{draft:isDraft()})){alert("Confirmed death picks must be retained for scoring history.");return;}
     picks.splice(index, 1);
   }
 
   if (action === "approve") {
-    const nameInput = document.querySelector(`.name-input[data-id="${pickId}"]`);
-    const dateInput = document.querySelector(`.date-input[data-id="${pickId}"]`);
+    const nameInput = document.querySelector(`.name-input[data-id="${CSS.escape(pickId)}"]`);
+    const dateInput = document.querySelector(`.date-input[data-id="${CSS.escape(pickId)}"]`);
 
     const rawName = nameInput.value.trim();
     const iso = parseFlexibleDate(dateInput.value);
-    const personId = await getOrCreatePerson(rawName, iso);
+    await assertEditableSeason();
+    let personId;
+    try { personId = await getOrCreatePerson(rawName, iso); }
+    catch(error) { alert(error.message); return; }
+    const person = (await editingPersonSnapshot(personId)).data() || {};
+    const birth = iso || person.birthDate || "";
+    if (!validISO(birth)) { alert("A valid birth date is required"); return; }
+    if (person.deathDate && (!validISO(person.deathDate) || person.deathDate < seasonYear+"-01-01")) {
+      alert("This person died before the season or has an invalid death date"); return;
+    }
+    if (picks.some(p=>p.id!==pickId && p.personId===personId)) { alert("Duplicate person"); return; }
 
     picks[index] = {
       ...pick,
       normalizedName: rawName,
-      birthDate: iso,
+      birthDate: birth,
+      deathDate: person.deathDate || "",
       personId,
       status: "approved"
     };
   }
 
-  await updateDoc(ref, { "entries.2026.picks": picks });
+  await assertEditableSeason();
+    await updateDoc(ref, { [entryPath("picks")]: picks });
   openValidateModal(currentValidatePlayerId);
   loadPlayers();
 }
@@ -710,14 +701,14 @@ document
 async function approveAllPicks() {
   if (!currentValidatePlayerId) return;
 
-  const ref = doc(db, "players", currentValidatePlayerId);
-  const snap = await getDoc(ref);
+  const ref = editingPlayerRef(currentValidatePlayerId);
+  const snap = await getDocFromServer(ref);
   if (!snap.exists()) return;
 
   const textarea = document.getElementById("import-picks");
   const rawText = textarea?.value.trim();
 
-  let picks = snap.data().entries?.["2026"]?.picks || [];
+  let picks = snap.data().entries?.[seasonYear]?.picks || [];
 
   // 🔹 1. Import fra textarea (hvis der er noget)
   if (rawText) {
@@ -725,6 +716,8 @@ async function approveAllPicks() {
     const newPicks = lines
       .map(parsePickLine)
       .filter(p => p && p.raw);
+    if(newPicks.length>remainingSlots(picks,seasonYear,{draft:isDraft()})){alert("Not enough available slots. Keep confirmed deaths as historical picks.");return;}
+    if(requiresReplacementReview(picks,newPicks.length,seasonYear,{draft:isDraft()})&&!confirm("Confirm these replacements were submitted within the seven-day game rule. The original deceased picks will stay in history."))return;
 
     picks = [...picks, ...newPicks];
     textarea.value = "";
@@ -737,14 +730,17 @@ async function approveAllPicks() {
     const name = (pick.normalizedName || pick.raw || "").trim();
     if (!name) continue;
 
-    const personId = await getOrCreatePerson(
-      name,
-      pick.birthDate || ""
-    );
+    await assertEditableSeason();
+    let personId;
+    try { personId = await getOrCreatePerson(name, pick.birthDate || ""); }
+    catch(error) { continue; }
 
-const personSnap = await getDoc(doc(db, "people", personId));
+const personSnap = await editingPersonSnapshot(personId);
 const person = personSnap.exists() ? personSnap.data() : {};
 
+if (!validISO(pick.birthDate || person.birthDate)) continue;
+if (person.deathDate && (!validISO(person.deathDate) || person.deathDate < seasonYear+"-01-01")) continue;
+if (picks.some(p=>p !== pick && p.status === "approved" && p.personId===personId)) continue;
 pick.personId = personId;
 pick.normalizedName = name;
 pick.birthDate = pick.birthDate || person.birthDate || "";
@@ -753,10 +749,12 @@ pick.status = "approved";
 
   }
 
-  await updateDoc(ref, { "entries.2026.picks": picks });
+  await assertEditableSeason();
+    await updateDoc(ref, { [entryPath("picks")]: picks });
 
   openValidateModal(currentValidatePlayerId);
   loadPlayers();
+  if(picks.some(p=>p.status!=="approved")) alert("Some picks need manual validation (missing date, conflicting identity, duplicate or pre-season death). They remain pending.");
 }
 
 /* =====================================================
@@ -764,17 +762,18 @@ pick.status = "approved";
 ===================================================== */
 
 async function giveMinusPoint(playerId) {
+  if (isDraft()) { alert("Penalties are not available before activation"); return; }
   // 1️⃣ OPTIMISTIC UI — opdatér in-memory player
   const playerRow = document.querySelector(
-    `.minus-btn[data-id="${playerId}"]`
+    `.minus-btn[data-id="${CSS.escape(playerId)}"]`
   )?.closest("tr");
 
-  const snap = await getDoc(doc(db, "players", playerId));
+  const snap = await getDocFromServer(editingPlayerRef(playerId));
   if (!snap.exists()) return;
 
   const player = snap.data();
 
-  const scoreHistory = [...(player.scoreHistory || []), {
+  const scoreHistory = [...scoreHistoryFor(player, seasonYear), {
     delta: -1,
     at: new Date().toISOString(),
     reason: "admin"
@@ -782,7 +781,8 @@ async function giveMinusPoint(playerId) {
 
   const tempPlayer = {
     ...player,
-    scoreHistory
+    entries:{...player.entries,[seasonYear]:{...player.entries?.[seasonYear],scoreHistory}},
+    ...(seasonYear==="2026"?{scoreHistory}:{})
   };
 
   // 2️⃣ OPDATÉR DOM STRAKS
@@ -799,20 +799,20 @@ async function giveMinusPoint(playerId) {
   }
 
   // 3️⃣ FIRESTORE WRITE (sandheden)
-  const ref = doc(db, "players", playerId);
-  await updateDoc(ref, {
-    scoreHistory
-  });
+  const ref = editingPlayerRef(playerId);
+  await assertEditableSeason();
+    await updateDoc(ref, { [seasonYear==="2026"?"scoreHistory":entryPath("scoreHistory")]: scoreHistory });
 
 }
 
 async function undoMinusPoint(playerId) {
-  const ref = doc(db, "players", playerId);
-  const snap = await getDoc(ref);
+  if (isDraft()) return;
+  const ref = editingPlayerRef(playerId);
+  const snap = await getDocFromServer(ref);
   if (!snap.exists()) return;
 
   const player = snap.data();
-  const history = [...(player.scoreHistory || [])];
+  const history = [...scoreHistoryFor(player, seasonYear)];
 
   const idx = [...history].reverse().findIndex(h => h.delta === -1);
   if (idx === -1) return;
@@ -821,12 +821,13 @@ async function undoMinusPoint(playerId) {
 
   const tempPlayer = {
     ...player,
-    scoreHistory: history
+    entries:{...player.entries,[seasonYear]:{...player.entries?.[seasonYear],scoreHistory:history}},
+    ...(seasonYear==="2026"?{scoreHistory:history}:{})
   };
 
   // 1️⃣ OPDATÉR DOM STRAKS
   const playerRow = document.querySelector(
-    `.undo-minus-btn[data-id="${playerId}"]`
+    `.undo-minus-btn[data-id="${CSS.escape(playerId)}"]`
   )?.closest("tr");
 
   if (playerRow) {
@@ -842,8 +843,7 @@ async function undoMinusPoint(playerId) {
   }
 
   // 2️⃣ FIRESTORE WRITE
-  await updateDoc(ref, {
-    scoreHistory: history
-  });
+  await assertEditableSeason();
+    await updateDoc(ref, { [seasonYear==="2026"?"scoreHistory":entryPath("scoreHistory")]: history });
 
 }

@@ -1,3 +1,5 @@
+import { isParticipant, totalsFor, isSeasonDeath, escapeHTML } from "./season-domain.js";
+import { seasonYear, initializeSeason } from "./season-store.js";
 console.log("lists.js loaded");
 
 let listsSortKey = "pp";   // name | age | pp | pb
@@ -67,7 +69,7 @@ async function renderLists() {
   container.innerHTML = "<p>Loading player lists…</p>";
 
   const playersSnap = await getDocs(
-    query(collection(db, "players"), where("active", "==", true))
+    collection(db, "players")
   );
 
   if (playersSnap.empty) {
@@ -81,23 +83,23 @@ async function renderLists() {
 
   playersSnap.forEach(pDoc => {
     const p = pDoc.data();
-    if (p.entries?.["2026"]?.active === false) return;
-    const picks = p.entries?.["2026"]?.picks || [];
+    if (!isParticipant(p, seasonYear)) return;
+    const picks = p.entries?.[seasonYear]?.picks || [];
 
-    const approved = picks.filter(x => x.status === "approved");
+    const approved = picks.filter(x => x.status === "approved").map(x=>({...x,deathDate:isSeasonDeath(x,seasonYear)?x.deathDate:""}));
     const pending  = picks.filter(x => x.status === "pending");
 
     players.push({
       id: pDoc.id,
       name: p.name,
-      score: p.score || 0,
-      hits: (p.scoreHistory || []).filter(h => h.delta > 0).length,
-      minusPoints: (p.scoreHistory || []).filter(h => h.delta < 0).length,
+      score: totalsFor(p,seasonYear).totalScore,
+      hits: totalsFor(p,seasonYear).hits,
+      minusPoints: -totalsFor(p,seasonYear).penalty,
       approved,
       pending,
       approvedCount: approved.length,
       totalCount: approved.length + pending.length,
-      firstBlood: p.firstBlood === true
+      firstBlood: p.entries?.[seasonYear]?.firstBlood === true
     });
   });
 
@@ -142,7 +144,7 @@ if (filterSelect) {
   filterSelect.innerHTML =
     `<option value="all">All players</option>` +
     players
-      .map(p => `<option value="${p.id}">${p.name}</option>`)
+      .map(p => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`)
       .join("");
 
   // 🔑 restore selection
@@ -199,15 +201,15 @@ rowData.forEach(r => {
   rows += `
     <tr class="${r.isDead ? "is-dead" : ""}">
 <td>
-  ${r.name}
+  ${escapeHTML(r.name)}
   ${r.isDead ? `<span class="death-mark" title="Deceased">✞</span>` : ""}
 </td>
-<td>${r.birthDate || "—"}</td>
-<td>${r.deathDate || "—"}</td>
+<td>${escapeHTML(r.birthDate || "—")}</td>
+<td>${escapeHTML(r.deathDate || "—")}</td>
 <td>${r.age ?? "—"}</td>
 <td>${r.pp ?? "—"}</td>
 <td>
-  <span title="${r.pickedByNames}">
+  <span title="${escapeHTML(r.pickedByNames)}">
     ${r.pickedBy}
   </span>
 </td>
@@ -228,7 +230,7 @@ rowData.forEach(r => {
       `
       <section class="player-list">
 <h2>
-  ${player.name}
+  ${escapeHTML(player.name)}
   <span class="count">(${player.totalCount}/20)</span>
 </h2>
 
@@ -265,7 +267,7 @@ rowData.forEach(r => {
    INIT
 ===================================================== */
 
-document.addEventListener("DOMContentLoaded", renderLists);
+document.addEventListener("DOMContentLoaded", async()=>{try {await initializeSeason(); await renderLists();} catch(e){document.getElementById("lists-container").textContent="Unable to load current season: "+e.message;}});
 
 document.addEventListener("click", e => {
   const th = e.target.closest("th[data-sort]");

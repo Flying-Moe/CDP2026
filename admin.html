@@ -7,17 +7,7 @@
   <title>Grim Reaper – Admin</title>
   <link rel="stylesheet" href="style.css" />
 
-  <!-- Google Analytics -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-21B7QMVJTG"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-
-    gtag('config', 'G-21B7QMVJTG', {
-      anonymize_ip: true
-    });
-  </script>
+  <!-- No third-party analytics on the privileged admin page. -->
 </head>
 <body>
 
@@ -54,8 +44,23 @@
   <hr />
 
   <h2>Admin tools</h2>
-
-  <p><a href="next-season/draft-intake.html"><strong>Private 2027 lists</strong></a></p>
+  <section id="season-admin" style="border:1px solid #999;padding:12px;margin:12px 0;">
+    <h3>Season management</h3>
+    <p id="season-status"></p>
+    <label for="season-selector">Editing season</label>
+    <select id="season-selector"></select>
+    <button id="season-prepare">Prepare next season</button>
+    <div id="season-release-review" hidden>
+      <p>Prepare private lists without changing the live game. Activation is manual and cannot take place before January 1, 00:00 in Copenhagen.</p>
+      <p><a id="season-intake-link" href="next-season/draft-intake.html">Private 2027 lists</a> · <a href="preflight/index.html">Read-only readiness</a> · <a href="backup/index.html" target="_blank" rel="noopener">Encrypted game backup</a></p>
+      <button id="season-preview">Check readiness</button>
+      <p id="season-result" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+      <label style="display:block"><input id="season-backup-confirm" type="checkbox" disabled> Final encrypted backup downloaded and stored safely; edits paused.</label>
+      <label style="display:block"><input id="season-results-confirm" type="checkbox" disabled> I verified the final standings, First Blood, badges, and all participating lists; no known unresolved prior-year death reports.</label>
+      <button id="season-activate" disabled>Seal season &amp; activate next</button>
+      <button id="season-cancel" hidden>Cancel release lock</button>
+    </div>
+  </section>
 
   <!-- ================= TABS ================= -->
 
@@ -205,7 +210,7 @@
 
     <br /><br />
 
-    <button id="import-picks-btn" style="display:none"></button>
+    <button id="import-picks-btn">Import as pending</button>
     <button id="approve-all-btn">Approve all</button>
     <button id="delete-all-picks-btn" class="danger">Delete all</button>
     <button id="july-sweep-btn" disabled>July Sweep</button>

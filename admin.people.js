@@ -1,3 +1,4 @@
+import { seasonYear, entryPath, assertActiveSeason, isDraft } from "./season-store.js";
 console.log("admin.people.js loaded");
 
 /* =====================================================
@@ -21,13 +22,11 @@ import {
 import {
   collection,
   getDocs,
-  addDoc,
-  updateDoc,
   doc,
   query,
-  where,
-  writeBatch
+  where
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { addDoc, updateDoc, writeBatch } from "./admin-writes.js";
 
 let currentEditPersonKey = null;
 
@@ -113,6 +112,7 @@ function enrichAdminPlayersWithPeopleData(adminPlayers, peopleById) {
 }
 
 export async function loadPeople(options = {}) {
+  await assertActiveSeason();
   const { force = false } = options;
 
   const tbody = document.querySelector("#people-table tbody");
@@ -152,7 +152,7 @@ window.__adminPlayers = []; // Tilføj dette for at gemme spillerne
 // Gennemgå playersSnap og opbyg grupperne og admin players
 playersSnap.forEach(ps => {
   const playerId = ps.id;
-  const picks = ps.data().entries?.["2026"]?.picks || [];
+  const picks = ps.data().entries?.[seasonYear]?.picks || [];
 
   // Gem admin players med spillerdata
   window.__adminPlayers.push({
@@ -725,7 +725,7 @@ document.querySelectorAll(".delete-people-btn").forEach(btn => {
     for (const ps of playersSnap.docs) {
       const ref = doc(db, "players", ps.id);
       const data = ps.data();
-      const picks = data.entries?.["2026"]?.picks || [];
+      const picks = data.entries?.[seasonYear]?.picks || [];
 
       const filtered = picks.filter(
         p => normalizeName(p.normalizedName || p.raw) !== key
@@ -734,7 +734,7 @@ document.querySelectorAll(".delete-people-btn").forEach(btn => {
       if (filtered.length !== picks.length) {
         updates.push(
           updateDoc(ref, {
-            "entries.2026.picks": filtered
+            [entryPath("picks")]: filtered
           })
         );
       }
@@ -807,9 +807,11 @@ document.addEventListener("click", async e => {
   const snap = await getDocs(q);
 
   let personId;
+  await assertActiveSeason();
 
   if (!snap.empty) {
     personId = snap.docs[0].id;
+    await assertActiveSeason();
     await updateDoc(doc(db, "people", personId), {
       birthDate: finalBirth,
       deathDate: finalDeath
@@ -830,7 +832,7 @@ document.addEventListener("click", async e => {
   for (const ps of playersSnap.docs) {
     const ref = doc(db, "players", ps.id);
     const data = ps.data();
-    const picks = data.entries?.["2026"]?.picks || [];
+    const picks = data.entries?.[seasonYear]?.picks || [];
 
     let changed = false;
 
@@ -847,8 +849,9 @@ document.addEventListener("click", async e => {
     });
 
     if (changed) {
-      await updateDoc(ref, {
-        "entries.2026.picks": picks
+      await assertActiveSeason();
+    await updateDoc(ref, {
+        [entryPath("picks")]: picks
       });
     }
   }
@@ -912,9 +915,11 @@ document.addEventListener("click", async e => {
   const snapPeople = await getDocs(qPeople);
 
   let personId;
+  await assertActiveSeason();
 
   if (!snapPeople.empty) {
     personId = snapPeople.docs[0].id;
+    await assertActiveSeason();
     await updateDoc(doc(db, "people", personId), {
       name,
       nameNormalized: newNormalized,
@@ -936,7 +941,7 @@ document.addEventListener("click", async e => {
 
   for (const ps of playersSnap.docs) {
     const playerRef = doc(db, "players", ps.id);
-    const picks = ps.data().entries?.["2026"]?.picks || [];
+    const picks = ps.data().entries?.[seasonYear]?.picks || [];
 
     let changed = false;
 
@@ -958,7 +963,8 @@ document.addEventListener("click", async e => {
     });
 
     if (changed) {
-      await updateDoc(playerRef, { "entries.2026.picks": picks });
+      await assertActiveSeason();
+    await updateDoc(playerRef, { [entryPath("picks")]: picks });
     }
   }
 
@@ -1028,7 +1034,7 @@ function openMergeModal(plan) {
   content.innerHTML = `
     <p><strong>Groups to merge:</strong> ${plan.groups.length}</p>
     <p><strong>Approved picks to update:</strong> ${plan.totalApprovedUpdates}</p>
-    <p><strong>Orphan people to remove:</strong> ${plan.orphanPeopleIds.size}</p>
+    <p><strong>Unused catalog people retained:</strong> ${plan.orphanPeopleIds.size}</p>
 ${plan.duplicateSummary ? `
   <p style="margin-top:0.4rem;">
     <strong>Duplicate picks to clean:</strong><br>
@@ -1038,7 +1044,7 @@ ${plan.duplicateSummary ? `
 
     <p style="margin-top:0.6rem; font-size:0.9em; color:#555;">
       Approved picks will be reassigned to a single canonical person.
-      Unused people documents will be permanently removed.
+      Unused people are retained for past and future seasons.
     </p>
   `;
 
@@ -1068,7 +1074,7 @@ async function executeMergePlan(plan) {
   for (const ps of playersSnap.docs) {
     const ref = doc(db, "players", ps.id);
     const data = ps.data();
-    const picks = data.entries?.["2026"]?.picks || [];
+    const picks = data.entries?.[seasonYear]?.picks || [];
 
     let changed = false;
 
@@ -1103,7 +1109,7 @@ if (p.status === "approved" && p.personId) {
       if (!person) return;
 
       // 🔑 REPAIR PASS
-      p.personId = masterId;
+      if (p.personId !== masterId) { p.personId = masterId; changed = true; }
       if (!p.birthDate && person.birthDate) {
         p.birthDate = person.birthDate;
         changed = true;
@@ -1115,15 +1121,14 @@ if (p.status === "approved" && p.personId) {
     });
 
     if (changed) {
-      batch.update(ref, { "entries.2026.picks": picks });
+      batch.update(ref, { [entryPath("picks")]: picks });
     }
   }
 
   // 🧹 2) Slet orphan people
-  plan.orphanPeopleIds.forEach(pid => {
-    batch.delete(doc(db, "people", pid));
-  });
+  // Catalog identities are deliberately retained across seasons.
 
+await assertActiveSeason();
 await batch.commit();
 
 // ✅ VIGTIGT: ingen kald til loadPlayers/loadPeople/refreshAdminViews her,

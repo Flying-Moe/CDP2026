@@ -21,7 +21,7 @@
 </head>
 <body>
 
-<h1>Celebrity Dead Pool - 2026</h1>
+<h1>Celebrity Dead Pool - <span data-active-year>2026</span></h1>
 
 <nav>
   <a href="leaderboard.html">Leaderboard</a> |
@@ -65,8 +65,8 @@
 <ol>
   <li>
     Each contestant shall submit a list containing <strong>20 celebrity names</strong>
-    they think will die before the end of 2026.
-    You must submit their full names by <strong>December 29th, 2025</strong> at the latest.
+    they think will die before the end of <span data-active-year>2026</span>.
+    You must submit their full names by <strong data-submission-deadline>December 29th, 2025</strong> at the latest.
     Submissions will be sent to: <strong>hreskesenlt@hotmail.com</strong>
   </li>
 
@@ -80,7 +80,7 @@
 
   <li>
     <strong>The point system:</strong><br />
-    Points will be awarded for each celebrity who dies in 2026.
+    Points will be awarded for each celebrity who dies in <span data-active-year>2026</span>.
     The points awarded will be calculated by the person's age at the time of their death.
     The calculation is as follows: <strong>100 − age = points</strong>.
     Therefore, the younger your pick, the more potential points
@@ -107,7 +107,7 @@
 
   <li>
     <strong>Start Date:</strong>
-    This Dead Pool officially begins on <strong>January 1st, 2026</strong>.
+    This Dead Pool officially begins on <strong>January 1st, <span data-active-year>2026</span></strong>.
   </li>
 
   <li>
@@ -117,7 +117,7 @@
     Whining or other forms of complaining will result in <strong>-1 point</strong>.
   </li>
 
-  <li>
+  <li data-legacy-only>
     <strong>July is sweep month.</strong>
     This means that you can switch your whole death list
     for an additional <strong>15 euro</strong>.
@@ -139,19 +139,19 @@
     The player who predicts the first death of the game
     will win the before-mentioned grand trophy,
     which is theirs to keep and cherish for the next year.
-    It will then be passed on to the winner of <strong>First Blood 2027</strong>.
+    It will then be passed on to the winner of <strong>First Blood <span data-next-year>2027</span></strong>.
   </li>
   <li>
     <strong>Most overall points</strong> –  
     The player with the highest total points
-    by the end of 2026 wins everything from the prize pot.
+    by the end of <span data-active-year>2026</span> wins everything from the prize pot.
   </li>
 </ul>
 <div class="winning-categories">
   <div class="winning-item">
     <img
   src="assets/winners/winner_2026.png"
-  alt="Winner 2026"
+  alt="Winner trophy"
   class="winner-image">
   </div>
 </div>
@@ -172,7 +172,7 @@
 </footer>
 
 <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
-<script src="common.js"></script>
+<script type="module" src="common.js"></script>
 <script type="module">
   import { initAnalytics } from "./analytics.js";
   initAnalytics();

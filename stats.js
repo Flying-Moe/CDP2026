@@ -1,3 +1,5 @@
+import { isParticipant, projectForStats, isSeasonDeath, nextYear } from "./season-domain.js";
+import { seasonYear, initializeSeason, fetchArchive } from "./season-store.js";
 console.log("stats.js loaded");
 
 /* =========================
@@ -11,7 +13,7 @@ import {
   buildScoreTable
 } from "./admin.core.js";
 
-import { evaluateBadges } from "./badges.engine.js";
+import { evaluateSeasonBadges, legacyStatsPlayers, legacyBadgeContext } from "./season-awards.js";
 
 import { db } from "./firebase.js";
 
@@ -186,6 +188,7 @@ if (tab === "badges") {
 if (tab === "hof") {
   hofTabs.style.display = "block";
   document.getElementById("stats-hof").style.display = "block";
+  document.querySelector('#hof-tabs button[data-year="2025"]')?.click();
 }
 
 
@@ -311,7 +314,7 @@ function getHighestTierIndex(tiers, playerId) {
 }
 
 function renderBadges(context, selectedPlayerId = "all") {
-  const allBadges = evaluateBadges(context);
+  const allBadges = evaluateSeasonBadges(context);
   const singleHost = document.getElementById("badges-single");
   const progHost = document.getElementById("badges-progressive");
   const tabs = document.getElementById("badge-tabs");
@@ -689,11 +692,11 @@ function renderDeathStatsFromPlayers(players, peopleMap) {
   const playerCount = players.length;
 
   players.forEach(player => {
-    const entry = player.entries?.["2026"];
+    const entry = player.entries?.[seasonYear];
     if (!entry || entry.active === false) return;
 
     (entry.picks || []).forEach(pick => {
-      if (!pick.deathDate) return;
+      if (!isSeasonDeath(pick,seasonYear)) return;
 
       const birth =
         pick.birthDate ||
@@ -802,48 +805,54 @@ function renderHall() {
    HALL OF FAME YEAR TABS
 ===================================================== */
 
-function initHallOfFameTabs() {
-  const hofTabs = document.getElementById("hof-tabs");
-  const yearButtons = document.querySelectorAll("#hof-tabs button");
-  const yearSections = document.querySelectorAll(".hof-year");
-
-  if (!hofTabs || !yearButtons.length) return;
-
-  // Disable 2027 (future)
-  yearButtons.forEach(btn => {
-    if (btn.dataset.year === "2027") {
-      btn.disabled = true;
-      btn.style.opacity = "0.4";
-      btn.style.cursor = "not-allowed";
-    }
-  });
-
-  // Default = 2025
-  yearButtons.forEach(b => b.classList.remove("active"));
-  yearSections.forEach(s => (s.style.display = "none"));
-
-  const defaultBtn = document.querySelector('#hof-tabs button[data-year="2025"]');
-  const defaultSec = document.getElementById("hof-2025");
-
-  if (defaultBtn && defaultSec) {
-    defaultBtn.classList.add("active");
-    defaultSec.style.display = "block";
+async function initHallOfFameTabs() {
+  const tabs=document.getElementById("hof-tabs");
+  if(!tabs) return;
+  const host=document.getElementById("stats-hof");
+  for(let n=2026;n<=Number(seasonYear)+1;n++) {
+    const year=String(n);
+    let button=tabs.querySelector(`button[data-year="${year}"]`);
+    if(!button) { button=document.createElement("button");button.dataset.year=year;button.textContent=year;tabs.append(button); }
+    let section=document.getElementById("hof-"+year);
+    if(!section){section=document.createElement("div");section.className="hof-year";section.id="hof-"+year;host.append(section);}
+    section.replaceChildren();
+    section.style.display="none";
+    const text=document.createElement("p");
+    section.append(text);
+    if(year>=seasonYear){text.textContent="Season not finalized yet.";continue;}
+    try {
+      const archive=await fetchArchive(year);
+      if(!archive){text.textContent="No sealed archive available.";continue;}
+      text.textContent="Final standings – "+year;
+      const table=document.createElement("table");
+      const header=table.createTHead().insertRow();
+      for(const label of ["Rank","Player","Points","Hits"]){const th=document.createElement("th");th.textContent=label;header.append(th);}
+      const body=table.createTBody();
+      for(const row of archive.ranking||[]){const tr=body.insertRow();for(const val of [row.rank,row.name,row.totalScore,row.hits])tr.insertCell().textContent=val;}
+      section.append(table);
+      const first=document.createElement("p");
+      first.textContent="First Blood: "+((archive.firstBlood||[]).map(p=>p.playerName+" – "+p.name).join("; ")||"—");
+      section.append(first);
+      const badgeTitle=document.createElement("h3");badgeTitle.textContent="Final badges";section.append(badgeTitle);
+      const ul=document.createElement("ul");
+      for(const badge of archive.badges||[]){
+        const winners=[...(badge.players||[]).map(p=>p.name),
+          ...Object.entries(badge.tiers||{}).flatMap(([tier,data])=>Array.isArray(data?.players)?data.players.map(p=>p.name+" ("+tier+")"):[])].filter(Boolean);
+        if(winners.length){const li=document.createElement("li");li.textContent=(badge.name||badge.id)+": "+winners.join(", ");ul.append(li);}
+      }
+      section.append(ul);
+    } catch(error){text.textContent="Archive could not be loaded: "+error.message;}
   }
-
-  // Normal tab switching
-  yearButtons.forEach(btn => {
-    btn.addEventListener("click", () => {
-      if (btn.disabled) return;
-
-      yearButtons.forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-
-      yearSections.forEach(sec => (sec.style.display = "none"));
-
-      const target = document.getElementById(`hof-${btn.dataset.year}`);
-      if (target) target.style.display = "block";
+  const buttons=tabs.querySelectorAll("button");
+  const sections=host.querySelectorAll(".hof-year");
+  for(const btn of buttons) {
+    btn.disabled=false;
+    btn.addEventListener("click",()=>{
+      buttons.forEach(b=>b.classList.toggle("active",b===btn));
+      sections.forEach(s=>s.style.display=s.id==="hof-"+btn.dataset.year?"block":"none");
     });
-  });
+  }
+  tabs.querySelector('button[data-year="2025"]')?.click();
 }
 
 /* =====================================================
@@ -851,8 +860,9 @@ function initHallOfFameTabs() {
 ===================================================== */
 
 document.addEventListener("DOMContentLoaded", async () => {
+  try { await initializeSeason(); } catch(e) { document.querySelector("h1").textContent="Unable to load season: "+e.message; return; }
+  await initHallOfFameTabs();
   initTabs();
-  initHallOfFameTabs();
 
   // Overall is standalone and read-only
   renderOverallStats();
@@ -860,21 +870,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Load all aggregated data
   const playersSnap = await getDocs(collection(db, "players"));
 
-  const players = [];
-  playersSnap.forEach(pDoc => {
-    const p = pDoc.data();
-    if (p.active === false) return;
-    if (p.entries?.["2026"]?.active === false) return;
-
-players.push({
-  id: pDoc.id,
-  name: p.name,
-  hits: p.hits || 0,
-  entries: p.entries || {},
-  scoreHistory: p.scoreHistory || []
-});
-
-  });
+  const allPlayers=playersSnap.docs.map(pDoc=>({...pDoc.data(),id:pDoc.id}));
+  const players=seasonYear==="2026"?legacyStatsPlayers(allPlayers):allPlayers.filter(p=>isParticipant(p,seasonYear)).map(p=>projectForStats(p,seasonYear));
   
     const peopleSnap = await getDocs(collection(db, "people"));
   const peopleMap = {};
@@ -887,11 +884,11 @@ players.push({
 const deathsByPlayer = {};
 
 players.forEach(player => {
-  const entry = player.entries?.["2026"];
+  const entry = player.entries?.[seasonYear];
   if (!entry) return;
 
   (entry.picks || []).forEach(pick => {
-    if (!pick.deathDate) return;
+    if (!isSeasonDeath(pick,seasonYear)) return;
 
     if (!deathsByPlayer[player.id]) {
       deathsByPlayer[player.id] = [];
@@ -900,9 +897,10 @@ players.forEach(player => {
   });
 });
 
-const badgeContext = {
+const badgeContext = seasonYear==="2026"?legacyBadgeContext(allPlayers):{
+  year:seasonYear,
   players: players.map(p => {
-    const score = buildScoreTable([p], "2026")[0] || {};
+    const score = buildScoreTable([p], seasonYear)[0] || {};
 return {
   ...p,
   hits: score.hits || 0,
@@ -970,11 +968,11 @@ async function renderOverallStats() {
 
   playersSnap.forEach(docu => {
     const p = docu.data();
-    if (p.active === false) return;
+    if (!isParticipant(p, seasonYear)) return;
 
     activePlayers++;
 
-    const entry = p.entries?.["2026"];
+    const entry = p.entries?.[seasonYear];
     if (!entry) return;
 
     const picks = entry.picks || [];
@@ -982,7 +980,7 @@ async function renderOverallStats() {
     totalPicks += picks.length;
     totalCelebrityPicks += picks.length;
 
-    if (entry.usedJulySweep === true) {
+    if (seasonYear === "2026" && entry.usedJulySweep === true) {
       julySweepUsers++;
     }
 
@@ -1016,7 +1014,7 @@ async function renderOverallStats() {
 ===================================================== */
 
 function renderAgeAndPickStats(players, peopleMap) {
-  const scores = buildScoreTable(players, "2026");
+  const scores = buildScoreTable(players, seasonYear);
   const now = new Date();
 
   const allAges = [];
@@ -1185,7 +1183,7 @@ perPlayer
 ===================================================== */
 
 function renderFunStats(players, peopleMap) {
-  const scores = buildScoreTable(players, "2026");
+  const scores = buildScoreTable(players, seasonYear);
 
   const nameToId = buildNameToIdMap(peopleMap); // ← DEN MANGLEDE LINJE
 
@@ -1366,7 +1364,7 @@ set(
 
   scores.forEach(s => {
     s.picks.forEach(pick => {
-      if (!pick.deathDate) return;
+      if (!isSeasonDeath(pick,seasonYear)) return;
       const pid = getPersonKey(pick, peopleMap, nameToId);
       if (pid && personPlayers[pid]?.length === 1) {
         cleanKills[s.name]++;
@@ -1428,7 +1426,7 @@ set(
 
 
 function renderBehaviorStats(players, peopleMap) {
-  const scores = buildScoreTable(players, "2026");
+  const scores = buildScoreTable(players, seasonYear);
   const now = new Date();
   const nameToId = buildNameToIdMap(peopleMap);
 
@@ -1522,6 +1520,7 @@ scores.forEach(s => {
     }))
     .sort((a, b) => b.pct - a.pct);
 
+  if (!uniqScores.length) return;
   const topU = uniqScores[0];
   const lowU = uniqScores.at(-1);
 

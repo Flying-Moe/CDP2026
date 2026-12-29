@@ -1,3 +1,5 @@
+import { initializeSeason, activeYear } from "./season-store.js";
+import { nextYear } from "./season-domain.js";
 console.log("Common loaded");
 
 /* === Active navigation === */
@@ -14,7 +16,18 @@ console.log("Common loaded");
 })();
 
 /* === Build timestamp with timezone === */
-(function renderBuildInfo() {
+(async function renderBuildInfo() {
+  // Admin initializes its own context only after authentication.
+  if (!document.getElementById("admin-section")) {
+    try { await initializeSeason(); } catch(e) { document.querySelector("h1")?.replaceChildren("Unable to load season"); return; }
+    document.querySelectorAll("[data-active-year]").forEach(el=>el.textContent=activeYear);
+    document.querySelectorAll("[data-next-year]").forEach(el=>el.textContent=nextYear(activeYear));
+    document.title=document.title.replace("2026",activeYear);
+    if(activeYear!=="2026"){
+      document.querySelectorAll("[data-legacy-only]").forEach(el=>el.hidden=true);
+      document.querySelectorAll("[data-submission-deadline]").forEach(el=>el.textContent=activeYear==="2027"?"December 31st, 2026":"the deadline announced by Grim Reaper");
+    }
+  }
   const el = document.getElementById("build-info");
   if (!el) return;
 
@@ -29,6 +42,6 @@ console.log("Common loaded");
     Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   el.textContent =
-    `© 2026 Celebrity Dead Pool          |          Last updated: ${date} ${time} (${tz})`;
+    `© ${activeYear} Celebrity Dead Pool          |          Last updated: ${date} ${time} (${tz})`;
 })();
 
