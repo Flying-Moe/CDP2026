@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Grim Reaper — encrypted game backup</title><link rel="stylesheet" href="../style.css"></head>
+<body><main style="max-width:680px;margin:auto;padding:16px">
+<h1>Encrypted game backup</h1>
+<p>Read-only export of known game collections, including private drafts. No data will be changed. Pause list edits while exporting. Analytics, Firebase Authentication accounts, security rules, indexes and unknown collections must be backed up separately.</p>
+<p>The file is encrypted on this device. Keep the passphrase in a separate secure place; it cannot be recovered. Do not upload the backup to GitHub or send it in chat.</p>
+<form id="login"><label>Email <input id="email" type="email" autocomplete="username" required></label><label>Password <input id="password" type="password" autocomplete="current-password" required></label><button>Log in</button></form>
+<form id="export" hidden><label>New backup passphrase <input id="pass" type="password" minlength="16" required autocomplete="new-password"></label><label>Repeat passphrase <input id="repeat" type="password" minlength="16" required autocomplete="new-password"></label>
+<label><input id="stage2" type="checkbox"> Stage 2 rules installed (leave unchecked while Stage 1 is active)</label><button id="download">Create encrypted backup</button></form>
+<p id="status" role="status" aria-live="polite"></p><a href="../next-season/draft-intake.html">Private list intake</a>
+</main><script type="module" src="./ui.js"></script></body></html>
