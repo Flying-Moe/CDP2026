@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Grim Reaper — Season readiness</title><link rel="stylesheet" href="../style.css">
+<style>[hidden]{display:none!important}main{max-width:900px;margin:auto;padding:16px;box-sizing:border-box}main input,main button{max-width:100%;margin:4px}main pre{white-space:pre-wrap;overflow-wrap:anywhere}main .table-scroll{overflow:auto}main table{width:100%;min-width:430px}main h2{margin-top:24px}main .status{white-space:pre-wrap;overflow-wrap:anywhere}</style></head>
+<body><main>
+<h1>Season readiness</h1>
+<p>Read-only checks of the active game and private next-season lists. This page cannot activate a season, change scores or write any game data.</p>
+<form id="login"><label>Email <input id="email" type="email" autocomplete="username" required></label><label>Password <input id="password" type="password" autocomplete="current-password" required></label><button>Log in</button></form>
+<section id="authorized" hidden>
+<button id="check">Check season readiness</button> <a href="../next-season/draft-intake.html">Private list intake</a> · <a href="../admin.html">Grim Reaper admin</a>
+<p>Pause edits for an accurate check. List names and results remain in this administrator view only.</p>
+<div id="result" hidden>
+<h2 id="overview"></h2><p id="coverage"></p><p id="parity"></p><p id="budget"></p>
+<h2>Participating lists</h2><div class="table-scroll"><table><thead><tr><th>Player</th><th>Approved</th><th>Readiness</th></tr></thead><tbody id="players"></tbody></table></div>
+<h2>Issues to review</h2><ul id="issues"></ul>
+<h2>Proposed closing standings</h2><p>Compare with the official active-season leaderboard. Confirm First Blood and all awards before closing the season.</p>
+<div class="table-scroll"><table><thead><tr><th>Rank</th><th>Player</th><th>Points</th><th>Hits</th></tr></thead><tbody id="scores"></tbody></table></div>
+<p id="first"></p><p id="flags"></p>
+</div></section>
+<p id="status" role="status" aria-live="polite" class="status"></p>
+</main><script type="module" src="./ui.js"></script></body></html>
