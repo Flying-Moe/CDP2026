@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grim Reaper — private 2027 lists</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+body{max-width:1060px;margin:0 auto;padding:16px;box-sizing:border-box}
+.intake-card{border:1px solid #777;border-radius:8px;padding:16px;margin:14px 0}
+.intake-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.intake-row>*{min-width:0} input,select,textarea,button{box-sizing:border-box;max-width:100%;margin:4px 0}
+textarea{width:100%;min-height:145px} .intake-table{overflow-x:auto} .intake-table table{min-width:650px;width:100%} .intake-table input{width:100%}
+.muted{opacity:.8} .status{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em}
+[hidden]{display:none!important}.good{color:#2eae65}.pending{color:#ca8b20}
+</style>
+</head>
+<body>
+<h1>Grim Reaper</h1>
+<h2>Private 2027 lists</h2>
+<p class="muted">Draft intake only. The 2026 game remains live. This page cannot publish a season.</p>
+<section id="login" class="intake-card">
+<form id="login-form"><label>Email <input id="email" type="email" required autocomplete="username"></label>
+<label>Password <input id="password" type="password" required autocomplete="current-password"></label>
+<button type="submit">Log in</button></form>
+</section>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<section id="admin" hidden>
+<div class="intake-row"><strong id="user"></strong><button id="logout">Log out</button> <a href="../admin.html">2026 admin</a></div>
+<fieldset id="working" style="border:0;padding:0;margin:0">
+<div class="intake-card">
+<h3>Prepare private draft</h3>
+<button id="prepare">Prepare / sync existing players</button><p class="muted">Copies empty private lists only. Existing draft lists are never overwritten.</p>
+<p id="overview"></p>
+</div>
+<section id="editor" class="intake-card" hidden>
+<div class="intake-row"><label>Player <select id="player"></select></label>
+<input id="new-player" placeholder="New player name" maxlength="100"><button id="add-player">Add private player</button></div>
+<div class="intake-row"><strong id="list-status"></strong><button id="toggle-active">Deactivate list</button></div>
+<h3>Import list</h3>
+<p>One name per line, optionally followed by DD-MM-YYYY or YYYY-MM-DD. Maximum 20 names.</p>
+<textarea id="raw-list" placeholder="Name of celebrity"></textarea>
+<div class="intake-row"><button id="import">Import as pending</button><button id="approve-all">Approve all valid picks</button><button id="refresh">Refresh</button></div>
+<div class="intake-table"><table><thead><tr><th>Name</th><th>Birth date</th><th>Status</th><th>Actions</th></tr></thead><tbody id="pick-rows"></tbody></table></div>
+</section>
+</fieldset>
+</section>
+<script type="module" src="./draft-intake.js"></script>
+</body>
+</html>
