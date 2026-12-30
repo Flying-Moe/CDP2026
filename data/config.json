@@ -4,12 +4,7 @@
     "entryFee": 15,
     "currency": "EUR",
     "initialPickCount": 20,
-    "replacementWindowDays": 7,
-    "julySweep": {
-      "enabled": true,
-      "month": 7,
-      "fee": 15
-    }
+    "replacementWindowDays": 7
   },
   "scoring": {
     "base": 100,

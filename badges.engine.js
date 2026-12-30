@@ -279,36 +279,6 @@ return {
   }
 },
 
-/* ============ July Sweep ========================= */
-{
-  id: "july_sweep",
-  name: "July Sweep",
-  description: "Performed a July Sweep reset",
-  type: "single",
-
-  evaluate({ players, year }) {
-    const winners = [];
-
-    players.forEach(player => {
-      const entry = player.entries?.[year];
-      if (!entry || entry.active === false) return;
-
-      if (entry.julySweepUsed === true) {
-        winners.push({ id: player.id, name: player.name });
-      }
-    });
-
-    return {
-      id: this.id,
-      name: this.name,
-      description: this.description,
-      type: "single",
-      unlocked: winners.length > 0,
-      players: winners
-    };
-  }
-},
-  
 /* ============ DEAD WEIGHT ================= */
 {
   id: "dead_weight",
@@ -1736,8 +1706,7 @@ return {
 
 export function evaluateBadges(context) {
   if (!/^20\d{2}$/.test(context.year)) throw new Error("Explicit badge season required");
-  return BADGES
-    .filter(def => context.year === "2026" || def.id !== "july_sweep")
+  return [...BADGES]
     .sort((a, b) => a.order - b.order)
     .map(def => {
       const result = def.evaluate(context) || {};

@@ -402,8 +402,6 @@ if (title) {
 
 const picks =
   snap.data().entries?.[seasonYear]?.picks || [];
-  const july=document.getElementById("july-sweep-btn");
-  if(july){july.hidden=seasonYear!=="2026";july.disabled=true;}
   const clear=document.getElementById("delete-all-picks-btn");
   if(clear)clear.hidden=seasonYear!=="2026"&&!isDraft();
 
@@ -505,35 +503,7 @@ document
       .classList.add("hidden");
   });
 
-/* ---------- July Sweep (UI only) ---------- */
-
-const deactivateBtn = document.createElement("button");
-deactivateBtn.id = "deactivate-list-btn";
-
-const deleteBtn = document.getElementById("delete-all-picks-btn");
-const julyBtn = document.getElementById("july-sweep-btn");
-
-if (julyBtn) {
-  julyBtn.hidden = seasonYear !== "2026";
-
-  const now = new Date();
-  const july1 = new Date(seasonYear + "-07-01");
-
-  julyBtn.disabled = true; // July Sweep has no implementation; never imply it is active
-
-  julyBtn.onclick = () => {
-    if (now < july1) {
-      alert(
-        "July Sweep can be activated from July 1st.\n\nThis replaces the active list."
-      );
-      return;
-    }
-
-    alert(
-      "July Sweep activation will be implemented next.\n\nUI is ready."
-    );
-  };
-}
+/* ---------- list actions ---------- */
 
 document
   .getElementById("delete-all-picks-btn")

@@ -85,8 +85,6 @@ function alignNameColumns() {
     if (!entry) return;
 
     const activeList = getActiveList(entry);
-    const usedJulySweep =
-      entry.lists.july && entry.lists.july.length > 0;
 
     const rows = activeList.map(pid => {
       const p = peopleMap[pid];
@@ -107,7 +105,6 @@ function alignNameColumns() {
     section.innerHTML = `
       <h2 class="player-header">
         ${player.name} (${rows.length}/20)
-        ${usedJulySweep ? "🟣 July sweep" : ""}
       </h2>
 
       <div class="player-list" style="display:block;">

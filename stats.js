@@ -314,7 +314,8 @@ function getHighestTierIndex(tiers, playerId) {
 }
 
 function renderBadges(context, selectedPlayerId = "all") {
-  const allBadges = evaluateSeasonBadges(context);
+  // Retired feature: keep historical engine/archives intact, but never render its badge.
+  const allBadges = evaluateSeasonBadges(context).filter(b => b.id !== "july_sweep");
   const singleHost = document.getElementById("badges-single");
   const progHost = document.getElementById("badges-progressive");
   const tabs = document.getElementById("badge-tabs");
@@ -835,7 +836,7 @@ async function initHallOfFameTabs() {
       section.append(first);
       const badgeTitle=document.createElement("h3");badgeTitle.textContent="Final badges";section.append(badgeTitle);
       const ul=document.createElement("ul");
-      for(const badge of archive.badges||[]){
+      for(const badge of (archive.badges||[]).filter(b => b.id !== "july_sweep")){
         const winners=[...(badge.players||[]).map(p=>p.name),
           ...Object.entries(badge.tiers||{}).flatMap(([tier,data])=>Array.isArray(data?.players)?data.players.map(p=>p.name+" ("+tier+")"):[])].filter(Boolean);
         if(winners.length){const li=document.createElement("li");li.textContent=(badge.name||badge.id)+": "+winners.join(", ");ul.append(li);}
@@ -964,6 +965,7 @@ async function renderOverallStats() {
   let totalPicks = 0;
   let totalCelebrityPicks = 0;
   const uniqueCelebrities = new Set();
+  // Preserve any already-paid legacy 2026 fee in the historical prize pool.
   let julySweepUsers = 0;
 
   playersSnap.forEach(docu => {
